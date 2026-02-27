@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SYS.MORPH_v3 // BNDR BLACK PROTOCOL</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <!-- CORE THREE.JS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
+    <!-- POST-PROCESSING STACK (ORDER SENSITIVE) -->
+    <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/postprocessing/ShaderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/shaders/LuminosityHighPassShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/postprocessing/UnrealBloomPass.js"></script>
+
+    <style>
+        :root {
+            --000: #000000;
+            --D6D: #D6D7DB;
+            --CYAN: #80CFFF;
+            --ALERT: #FF3366;
+            --F-MAIN: 'Inter', sans-serif;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; cursor: crosshair; }
+
+        body, html {
+            width: 100%; height: 100%; overflow: hidden;
+            background-color: var(--000);
+            font-family: var(--F-MAIN);
+            color: var(--D6D);
+            -webkit-font-smoothing: antialiased;
+            user-select: none;
+        }
+
+        #canvas-wrap { position: absolute; inset: 0; z-index: 1; }
+
+        #hud {
+            position: absolute; inset: 0; z-index: 100;
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            grid-template-rows: repeat(12, 1fr);
+            padding: 40px;
+            pointer-events: none;
+        }
+
+        .panel {
+            pointer-events: auto;
+            border: 1px solid rgba(214, 215, 219, 0.1);
+            background: rgba(0, 0, 0, 0.95);
+            backdrop-filter: blur(40px);
+            padding: 24px;
+        }
+
+        .t-num { font-variant-numeric: tabular-nums; letter-spacing: -0.05em; }
+        .t-cap { text-transform: uppercase; letter-spacing: 0.3em; font-size: 10px; font-weight: 800; }
+        .t-h1 { font-weight: 900; font-size: 22px; letter-spacing: 0.5em; }
+        
+        .bndr-btn {
+            background: transparent;
+            border: 1px solid var(--D6D);
+            color: var(--D6D);
+            padding: 16px 32px;
+            font-size: 10px;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.4em;
+            pointer-events: auto;
+            transition: all 0.15s cubic-bezier(0.23, 1, 0.32, 1);
+        }
+        .bndr-btn:hover { background: var(--D6D); color: var(--000); }
+        .bndr-btn.danger { border-color: var(--ALERT); color: var(--ALERT); }
+        .bndr-btn.danger:hover { background: var(--ALERT); color: var(--000); }
+
+        .hdr { grid-column: 1 / 5; grid-row: 1 / 3; border-left: 3px solid var(--D6D); }
+        .tlm { grid-column: 10 / 13; grid-row: 1 / 4; text-align: right; }
+        .ctrl { grid-column: 1 / 13; grid-row: 11 / 13; display: flex; align-items: flex-end; gap: 20px; }
+        
+        #scope-wrap { width: 300px; height: 60px; border-bottom: 1px solid rgba(214, 215, 219, 0.1); overflow: hidden; }
+        #scope-canvas { width: 100%; height: 100%; }
+
+        #fx-overlay {
+            position: fixed; inset: 0; z-index: 50;
+            pointer-events: none;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%);
+            background-size: 100% 2px;
+            opacity: 0.3;
+        }
+
+        #boot {
+            position: fixed; inset: 0; z-index: 1000;
+            background: var(--000);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+        }
+        .boot-bar { width: 400px; height: 1px; background: #111; margin: 40px 0; position: relative; }
+        .boot-fill { position: absolute; left: 0; top: 0; height: 100%; background: var(--D6D); transition: width 0.1s linear; }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="boot">
+        <div class="t-cap">SYS.MORPH // PRO-GRADE CORE</div>
+        <div class="boot-bar"><div id="boot-fill" class="boot-fill"></div></div>
+        <button id="ignite" class="bndr-btn hidden">INITIALIZE ARCHITECTURE</button>
+    </div>
+
+    <div id="fx-overlay"></div>
+    <div id="canvas-wrap"></div>
+
+    <div id="hud">
+        <div class="hdr panel">
+            <div class="t-h1 t-cap">MORPH_v3</div>
+            <div class="t-cap" style="margin-top: 10px; opacity: 0.4; font-size: 8px;">Adaptive Signal Morphology</div>
+        </div>
+
+        <div class="tlm panel">
+            <div class="t-cap">OSCILLATION</div>
+            <div class="t-num" style="font-size: 32px; font-weight: 900; margin: 12px 0;" id="fps-val">00.0</div>
+            <div class="t-cap" id="audio-stat" style="color: var(--CYAN);">LINK.STANDBY</div>
+        </div>
+
+        <div class="ctrl">
+            <div class="panel" style="display: flex; gap: 30px; align-items: center; width: 100%;">
+                <div style="display: flex; gap: 15px;">
+                    <button id="audio-master" class="bndr-btn">AUDIO_SYNC</button>
+                    <button id="audio-kill" class="bndr-btn danger hidden">KILL_SIGNAL</button>
+                </div>
+                <div id="scope-wrap">
+                    <canvas id="scope-canvas"></canvas>
+                </div>
+                <div style="flex-grow: 1; display: flex; justify-content: flex-end; gap: 40px;">
+                    <div class="t-cap" style="font-size: 8px; opacity: 0.6;">
+                        <span style="color:var(--CYAN)">X-AXIS</span> FREQ_SHIFT<br>
+                        <span style="color:var(--CYAN)">Y-AXIS</span> RESONANCE
+                    </div>
+                    <div class="t-cap" style="font-size: 8px; opacity: 0.6;">
+                        <span style="color:var(--CYAN)">WHEEL</span> DRIVE_SATURATION<br>
+                        <span style="color:var(--CYAN)">MODE</span> PRO_GRADE
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        'use strict';
+
+        const STATE = {
+            audioEnabled: false,
+            mouse: { x: 0.5, y: 0.5 },
+            scroll: 0.3,
+            intensity: 0,
+            time: 0,
+            fps: 0
+        };
+
+        class ProAudio {
+            constructor() {
+                this.ctx = null;
+                this.isLive = false;
+            }
+
+            async init() {
+                if (this.isLive) return;
+                this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                
+                this.master = this.ctx.createGain();
+                this.master.gain.value = 0;
+                this.master.connect(this.ctx.destination);
+
+                this.analyser = this.ctx.createAnalyser();
+                this.analyser.fftSize = 1024;
+                this.data = new Uint8Array(this.analyser.frequencyBinCount);
+                this.master.connect(this.analyser);
+
+                this.filter = this.ctx.createBiquadFilter();
+                this.filter.type = 'lowpass';
+                this.filter.Q.value = 15;
+                this.filter.connect(this.master);
+
+                this.dist = this.ctx.createWaveShaper();
+                this.dist.curve = this.makeDistortionCurve(600);
+                this.dist.connect(this.filter);
+
+                this.setupOscillators();
+                
+                this.master.gain.setTargetAtTime(0.4, this.ctx.currentTime, 0.4);
+                this.isLive = true;
+                STATE.audioEnabled = true;
+            }
+
+            setupOscillators() {
+                this.osc1 = this.ctx.createOscillator();
+                this.osc1.type = 'sawtooth';
+                this.osc2 = this.ctx.createOscillator();
+                this.osc2.type = 'square';
+
+                this.g1 = this.ctx.createGain();
+                this.g2 = this.ctx.createGain();
+                this.g1.gain.value = 0.5;
+                this.g2.gain.value = 0.3;
+
+                this.osc1.connect(this.g1);
+                this.osc2.connect(this.g2);
+                this.g1.connect(this.dist);
+                this.g2.connect(this.dist);
+
+                this.osc1.start();
+                this.osc2.start();
+            }
+
+            makeDistortionCurve(amount) {
+                const n_samples = 44100, curve = new Float32Array(n_samples), deg = Math.PI / 180;
+                for (let i = 0; i < n_samples; ++i) {
+                    const x = i * 2 / n_samples - 1;
+                    curve[i] = (3 + amount) * x * 20 * deg / (Math.PI + amount * Math.abs(x));
+                }
+                return curve;
+            }
+
+            update(mouseX, mouseY, scroll) {
+                if (!this.isLive) return;
+                const baseFreq = 40 + (mouseX * 180);
+                this.osc1.frequency.setTargetAtTime(baseFreq, this.ctx.currentTime, 0.1);
+                this.osc2.frequency.setTargetAtTime(baseFreq * 0.99, this.ctx.currentTime, 0.1);
+
+                const cutoff = 80 + (mouseY * 6000);
+                this.filter.frequency.setTargetAtTime(cutoff, this.ctx.currentTime, 0.1);
+                this.filter.Q.setTargetAtTime(2 + (mouseY * 20), this.ctx.currentTime, 0.1);
+
+                const driveVolume = Math.max(0.0001, scroll * 0.8);
+                this.master.gain.setTargetAtTime(driveVolume, this.ctx.currentTime, 0.05);
+
+                this.analyser.getByteFrequencyData(this.data);
+                let sum = 0;
+                for(let i=0; i<64; i++) sum += this.data[i];
+                STATE.intensity = (sum / 64) / 255;
+            }
+
+            kill() {
+                if(!this.isLive) return;
+                this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+                setTimeout(() => {
+                    this.ctx.close();
+                    this.isLive = false;
+                    STATE.audioEnabled = false;
+                }, 100);
+            }
+        }
+
+        class Visuals {
+            constructor() {
+                this.scene = new THREE.Scene();
+                this.camera = new THREE.PerspectiveCamera(40, window.innerWidth/window.innerHeight, 0.1, 1000);
+                this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+                this.renderer.setClearColor(0x000000, 1);
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                document.getElementById('canvas-wrap').appendChild(this.renderer.domElement);
+
+                this.init();
+            }
+
+            init() {
+                const geo = new THREE.SphereGeometry(2, 128, 128);
+                this.mat = new THREE.ShaderMaterial({
+                    uniforms: {
+                        uTime: { value: 0 },
+                        uIntensity: { value: 0 },
+                        uMouse: { value: new THREE.Vector2(0.5, 0.5) }
+                    },
+                    vertexShader: `
+                        varying vec3 vNormal;
+                        varying float vNoise;
+                        uniform float uTime;
+                        uniform float uIntensity;
+                        uniform vec2 uMouse;
+
+                        void main() {
+                            vNormal = normal;
+                            vec3 pos = position;
+                            float n = sin(pos.x * 5.0 + uTime) * cos(pos.y * 5.0 + uTime) * (0.1 + uIntensity * 1.5);
+                            vNoise = n;
+                            pos += normal * n;
+                            gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+                        }
+                    `,
+                    fragmentShader: `
+                        varying vec3 vNormal;
+                        varying float vNoise;
+                        void main() {
+                            float edge = dot(vNormal, vec3(0, 0, 1));
+                            vec3 c1 = vec3(0.02);
+                            vec3 c2 = vec3(0.5, 0.8, 1.0);
+                            vec3 color = mix(c1, c2, pow(1.0 - edge, 3.0) + vNoise);
+                            gl_FragColor = vec4(color, 1.0);
+                        }
+                    `,
+                    wireframe: true,
+                    transparent: true
+                });
+
+                this.mesh = new THREE.Mesh(geo, this.mat);
+                this.scene.add(this.mesh);
+                this.camera.position.z = 8;
+
+                // Post-processing Initialization
+                this.composer = new THREE.EffectComposer(this.renderer);
+                this.composer.addPass(new THREE.RenderPass(this.scene, this.camera));
+                
+                this.bloom = new THREE.UnrealBloomPass(
+                    new THREE.Vector2(window.innerWidth, window.innerHeight),
+                    1.5, 0.4, 0.85
+                );
+                this.composer.addPass(this.bloom);
+
+                window.addEventListener('resize', () => {
+                    const w = window.innerWidth;
+                    const h = window.innerHeight;
+                    this.camera.aspect = w / h;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(w, h);
+                    this.composer.setSize(w, h);
+                });
+            }
+
+            render() {
+                this.mat.uniforms.uTime.value += 0.01;
+                this.mat.uniforms.uIntensity.value = STATE.intensity;
+                this.mat.uniforms.uMouse.value.set(STATE.mouse.x, STATE.mouse.y);
+                this.mesh.rotation.y += 0.001;
+                this.mesh.rotation.x += 0.0005;
+                this.bloom.strength = 1.0 + (STATE.intensity * 2.0);
+                this.composer.render();
+            }
+        }
+
+        const audio = new ProAudio();
+        const vis = new Visuals();
+        let lastTime = 0;
+
+        const loop = (t) => {
+            const dt = t - lastTime;
+            lastTime = t;
+            STATE.fps = 1000 / dt;
+
+            requestAnimationFrame(loop);
+            vis.render();
+            audio.update(STATE.mouse.x, STATE.mouse.y, STATE.scroll);
+            
+            // UI Updates
+            document.getElementById('fps-val').innerText = STATE.fps.toFixed(1);
+            document.getElementById('audio-stat').innerText = audio.isLive ? `SIGNAL.DRIVE_${(STATE.scroll * 100).toFixed(0)}%` : "SIGNAL.OFF";
+            
+            if (audio.isLive) {
+                const canvas = document.getElementById('scope-canvas');
+                const ctx = canvas.getContext('2d');
+                const w = canvas.width = canvas.offsetWidth;
+                const h = canvas.height = canvas.offsetHeight;
+                
+                ctx.clearRect(0, 0, w, h);
+                ctx.strokeStyle = '#80CFFF';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                const step = w / audio.data.length;
+                for(let i=0; i<audio.data.length; i++) {
+                    const val = audio.data[i] / 255;
+                    ctx.lineTo(i * step, h - (val * h));
+                }
+                ctx.stroke();
+            }
+        };
+
+        window.addEventListener('mousemove', (e) => {
+            STATE.mouse.x = e.clientX / window.innerWidth;
+            STATE.mouse.y = 1 - (e.clientY / window.innerHeight);
+        });
+
+        window.addEventListener('wheel', (e) => {
+            STATE.scroll = Math.max(0.001, Math.min(1, STATE.scroll + (e.deltaY * -0.001)));
+        });
+
+        document.getElementById('audio-master').onclick = () => {
+            audio.init();
+            document.getElementById('audio-master').classList.add('hidden');
+            document.getElementById('audio-kill').classList.remove('hidden');
+        };
+
+        document.getElementById('audio-kill').onclick = () => {
+            audio.kill();
+            document.getElementById('audio-master').classList.remove('hidden');
+            document.getElementById('audio-kill').classList.add('hidden');
+        };
+
+        let progress = 0;
+        const loader = setInterval(() => {
+            progress += Math.random() * 15;
+            document.getElementById('boot-fill').style.width = Math.min(progress, 100) + "%";
+            if (progress >= 100) {
+                clearInterval(loader);
+                document.getElementById('ignite').classList.remove('hidden');
+            }
+        }, 60);
+
+        document.getElementById('ignite').onclick = () => {
+            document.getElementById('boot').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('boot').classList.add('hidden');
+                requestAnimationFrame(loop);
+            }, 400);
+        };
+
+    </script>
+</body>
+</html>
